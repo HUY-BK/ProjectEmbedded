@@ -1,0 +1,408 @@
+/* USER CODE BEGIN Header */
+/**
+  ******************************************************************************
+  * @file           : main.c
+  * @brief          : Main program body - Single Task 2 (Event-Triggered)
+  * @target         : DHT22, LCD, UART (No Frequency)
+  ******************************************************************************
+  */
+/* USER CODE END Header */
+
+/* Includes ------------------------------------------------------------------*/
+#include "main.h"
+#include <stdio.h>
+#include <stdbool.h>
+
+/* --- CÁC THƯ VIỆN DRIVER --- */
+/* Lưu ý: Đảm bảo thư mục trong Project Explorer là Driver_Layer/DHT22 */
+#include "DHT22/DHT.h"
+#include "UART/my_uart.h"
+#include "LCD/LCD.h"
+
+/* Private variables ---------------------------------------------------------*/
+I2C_HandleTypeDef hi2c2;
+
+TIM_HandleTypeDef htim1;
+TIM_HandleTypeDef htim2;
+TIM_HandleTypeDef htim4; // Timer dùng cho DHT22 (Microsecond delay)
+
+UART_HandleTypeDef huart2;
+
+/* USER CODE BEGIN PV */
+/* --- BIẾN TOÀN CỤC --- */
+float humi = 0;
+float temp = 0;
+bool dht_ok = false;
+volatile uint8_t flag_5s = 0;
+/* USER CODE END PV */
+
+/* --- ĐỊNH NGHĨA EVENT QUEUE --- */
+typedef enum {
+    EVENT_NONE = 0,
+    EVENT_UART,
+    EVENT_LCD,
+    EVENT_TEMP
+} EventType;
+
+#define EVENT_QUEUE_SIZE 10
+
+typedef struct {
+    EventType buffer[EVENT_QUEUE_SIZE];
+    uint8_t head;
+    uint8_t tail;
+} EventQueue;
+
+/* Khai báo biến Queue toàn cục để my_uart.c có thể truy cập (extern) */
+EventQueue uart_event_queue = { .head = 0, .tail = 0 };
+
+/* Private function prototypes -----------------------------------------------*/
+void SystemClock_Config(void);
+static void MX_GPIO_Init(void);
+static void MX_I2C2_Init(void);
+static void MX_TIM4_Init(void);
+static void MX_USART2_UART_Init(void);
+static void MX_TIM2_Init(void);
+static void MX_TIM1_Init(void);
+
+/* Các hàm thực thi Task */
+void Task_ReadDHT(void);
+void Task_LCD_Display(void);
+void Task_UART_Send(void);
+void HandleEvent(EventType event);
+
+/* Private user code ---------------------------------------------------------*/
+
+/* --- TASK 1: Đọc cảm biến DHT22 --- */
+void Task_ReadDHT(void) {
+    // Gọi hàm đọc từ thư viện DHT22
+    dht_ok = DHT22_Read(&temp, &humi);
+}
+
+/* --- TASK 2: Hiển thị lên LCD --- */
+void Task_LCD_Display(void) {
+    if (dht_ok) {
+        LCD_PrintFloat(0, 0, "Tem: ", temp, "C");
+        LCD_PrintFloat(1, 0, "Hum: ", humi, "%");
+    } else {
+        LCD_Clear();
+        LCD_Set_Cursor(0, 0);
+        LCD_Send_String("DHT22 Error");
+    }
+}
+
+/* --- TASK 3: Gửi dữ liệu qua UART --- */
+void Task_UART_Send(void) {
+    char msg[64];
+    if (dht_ok) {
+        sprintf(msg, "Temp: %.1f | Humi: %.1f\r\n", temp, humi);
+    } else {
+        sprintf(msg, "DHT22 Read Failed\r\n");
+    }
+    UART_SendString(&huart2, msg);
+}
+
+/* --- HÀM XỬ LÝ SỰ KIỆN (DISPATCHER) --- */
+void HandleEvent(EventType event) {
+    switch (event) {
+        case EVENT_UART:
+            UART_SendString(&huart2, ">> Processing: UART Task\r\n");
+            Task_UART_Send();
+            break;
+
+        case EVENT_LCD:
+            UART_SendString(&huart2, ">> Processing: LCD Task\r\n");
+            Task_LCD_Display();
+            break;
+
+        case EVENT_TEMP:
+            UART_SendString(&huart2, ">> Processing: DHT22 Task\r\n");
+            Task_ReadDHT();
+            break;
+
+        default:
+            break;
+    }
+}
+
+/**
+  * @brief  The application entry point.
+  * @retval int
+  */
+int main(void)
+{
+  /* MCU Configuration--------------------------------------------------------*/
+  HAL_Init();
+  SystemClock_Config();
+
+  /* Initialize all configured peripherals */
+  MX_GPIO_Init();
+  MX_I2C2_Init();
+  MX_TIM4_Init();        // Timer delay cho DHT22
+  MX_USART2_UART_Init(); // Giao tiếp máy tính
+  MX_TIM2_Init();        // PWM (nếu dùng)
+  MX_TIM1_Init();        // Timer ngắt định kỳ
+
+  /* USER CODE BEGIN 2 */
+  // Khởi động các Timer
+  HAL_TIM_Base_Start_IT(&htim1);
+  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
+  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
+
+  // Khởi động UART nhận ngắt
+  UART_StartReceive_IT();
+
+  // Khởi động thiết bị ngoại vi
+  // LƯU Ý: Truyền đúng timer dùng để delay micro giây
+  DHT22_Init(&htim4);
+  LCD_Init(&hi2c2);
+  /* USER CODE END 2 */
+
+  /* Infinite loop */
+  while (1)
+  {
+      /* --- VÒNG LẶP CHÍNH CHỜ SỰ KIỆN --- */
+
+      // Lấy sự kiện ra khỏi hàng đợi
+      EventType event = event_queue_pop(&uart_event_queue);
+
+      // Nếu có sự kiện hợp lệ, gọi hàm xử lý
+      if (event != EVENT_NONE) {
+          HandleEvent(event);
+      }
+
+      // Code chạy nền khác (nếu cần) có thể viết ở đây
+  }
+}
+
+/**
+  * @brief System Clock Configuration
+  */
+void SystemClock_Config(void)
+{
+  RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+  RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+  RCC_OscInitStruct.HSEState = RCC_HSE_ON;
+  RCC_OscInitStruct.HSEPredivValue = RCC_HSE_PREDIV_DIV1;
+  RCC_OscInitStruct.HSIState = RCC_HSI_ON;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+  RCC_OscInitStruct.PLL.PLLMUL = RCC_PLL_MUL9;
+  if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
+                              |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+  RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+  RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV2;
+  RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
+
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+/**
+  * @brief I2C2 Initialization Function
+  */
+static void MX_I2C2_Init(void)
+{
+  hi2c2.Instance = I2C2;
+  hi2c2.Init.ClockSpeed = 100000;
+  hi2c2.Init.DutyCycle = I2C_DUTYCYCLE_2;
+  hi2c2.Init.OwnAddress1 = 0;
+  hi2c2.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
+  hi2c2.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
+  hi2c2.Init.OwnAddress2 = 0;
+  hi2c2.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
+  hi2c2.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
+  if (HAL_I2C_Init(&hi2c2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+/**
+  * @brief TIM1 Initialization Function
+  */
+static void MX_TIM1_Init(void)
+{
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  htim1.Instance = TIM1;
+  htim1.Init.Prescaler = 7199;
+  htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim1.Init.Period = 49999;
+  htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim1.Init.RepetitionCounter = 0;
+  htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim1, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim1, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  */
+static void MX_TIM2_Init(void)
+{
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 71;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 999;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_PWM_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 500;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  if (HAL_TIM_PWM_ConfigChannel(&htim2, &sConfigOC, TIM_CHANNEL_1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.Pulse = 300;
+  if (HAL_TIM_PWM_ConfigChannel(&htim2, &sConfigOC, TIM_CHANNEL_2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  HAL_TIM_MspPostInit(&htim2);
+}
+
+/**
+  * @brief TIM4 Initialization Function
+  * @note  Dùng làm Time Base cho thư viện DHT22 (Delay us)
+  */
+static void MX_TIM4_Init(void)
+{
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  htim4.Instance = TIM4;
+  htim4.Init.Prescaler = 72-1; // 1MHz tick (1us)
+  htim4.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim4.Init.Period = 0xffff - 1;
+  htim4.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim4.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+
+  /* Chỉ khởi tạo Base, không cần Input Capture */
+  if (HAL_TIM_Base_Init(&htim4) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim4, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim4, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+/**
+  * @brief USART2 Initialization Function
+  */
+static void MX_USART2_UART_Init(void)
+{
+  huart2.Instance = USART2;
+  huart2.Init.BaudRate = 115200;
+  huart2.Init.WordLength = UART_WORDLENGTH_8B;
+  huart2.Init.StopBits = UART_STOPBITS_1;
+  huart2.Init.Parity = UART_PARITY_NONE;
+  huart2.Init.Mode = UART_MODE_TX_RX;
+  huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart2.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+/**
+  * @brief GPIO Initialization Function
+  * @note  QUAN TRỌNG: Cần kiểm tra main.h xem chân DHT22 đã được define chưa
+  */
+static void MX_GPIO_Init(void)
+{
+  GPIO_InitTypeDef GPIO_InitStruct = {0};
+
+  /* GPIO Ports Clock Enable */
+  __HAL_RCC_GPIOD_CLK_ENABLE();
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+
+  /* --- CẤU HÌNH GPIO CHO DHT22 --- */
+  /* Lưu ý: Nếu trong main.h của bạn biến là DHT11_Pin thì sửa lại ở đây hoặc rename trong CubeMX */
+#ifdef DHT22_Pin
+  // Nếu đã define DHT22_Pin trong main.h
+  HAL_GPIO_WritePin(DHT22_GPIO_Port, DHT22_Pin, GPIO_PIN_SET);
+
+  GPIO_InitStruct.Pin = DHT22_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(DHT22_GPIO_Port, &GPIO_InitStruct);
+#else
+
+  HAL_GPIO_WritePin(DHT11_GPIO_Port, DHT11_Pin, GPIO_PIN_SET);
+
+  GPIO_InitStruct.Pin = DHT11_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(DHT11_GPIO_Port, &GPIO_InitStruct);
+#endif
+}
+
+/**
+  * @brief  This function is executed in case of error occurrence.
+  */
+void Error_Handler(void)
+{
+  __disable_irq();
+  while (1)
+  {
+  }
+}
+
+#ifdef  USE_FULL_ASSERT
+void assert_failed(uint8_t *file, uint32_t line)
+{
+}
+#endif /* USE_FULL_ASSERT */

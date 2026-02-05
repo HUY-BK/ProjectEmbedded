@@ -1,0 +1,18 @@
+23:30:07 **** Incremental Build of configuration Debug for project 01_Simple_Period ****
+make -j20 all 
+arm-none-eabi-gcc "../Core/Src/main.c" -mcpu=cortex-m3 -std=gnu11 -g3 -DDEBUG -DUSE_HAL_DRIVER -DSTM32F103xB -c -I../Core/Inc -I../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy -I../Drivers/STM32F1xx_HAL_Driver/Inc -I../Drivers/CMSIS/Device/ST/STM32F1xx/Include -I../Drivers/CMSIS/Include -I"C:/Users/DELL/STM32CubeIDE/workspace_1.16.1/single_task1/01_Simple_Period_Done/Driver_Layer" -O0 -ffunction-sections -fdata-sections -Wall -fstack-usage -fcyclomatic-complexity -MMD -MP -MF"Core/Src/main.d" -MT"Core/Src/main.o" --specs=nano.specs -mfloat-abi=soft -mthumb -o "Core/Src/main.o"
+arm-none-eabi-gcc -o "01_Simple_Period.elf" @"objects.list"   -mcpu=cortex-m3 -T"C:\Users\DELL\STM32CubeIDE\workspace_1.16.1\single_task1\01_Simple_Period_Done\STM32F103C8TX_FLASH.ld" --specs=nosys.specs -Wl,-Map="01_Simple_Period.map" -Wl,--gc-sections -static --specs=nano.specs -mfloat-abi=soft -mthumb -u _printf_float -u _scanf_float -Wl,--start-group -lc -lm -Wl,--end-group
+C:/ST/STM32CubeIDE_2.0.0/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.13.3.rel1.win32_1.0.100.202509120712/tools/bin/../lib/gcc/arm-none-eabi/13.3.1/../../../../arm-none-eabi/bin/ld.exe: warning: 01_Simple_Period.elf has a LOAD segment with RWX permissions
+Finished building target: 01_Simple_Period.elf
+ 
+arm-none-eabi-size  01_Simple_Period.elf 
+arm-none-eabi-objdump -h -S 01_Simple_Period.elf  > "01_Simple_Period.list"
+   text	   data	    bss	    dec	    hex	filename
+  45536	    476	   2364	  48376	   bcf8	01_Simple_Period.elf
+Finished building: default.size.stdout
+ 
+Finished building: 01_Simple_Period.list
+ 
+
+23:30:09 Build Finished. 0 errors, 1 warnings. (took 1s.317ms)
+

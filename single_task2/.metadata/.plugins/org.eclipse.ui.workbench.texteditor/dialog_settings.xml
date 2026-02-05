@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<section name="Workbench">
+	<item key="hasShownOverlayPopupBefore" value="true"/>
+	<item key="replaceBarOpen" value="false"/>
+	<list key="searchhistory">
+		<item value="Hal_GetTick"/>
+		<item value="uart"/>
+		<item value="Rece"/>
+		<item value="Exe"/>
+		<item value="while"/>
+		<item value="TIM3"/>
+		<item value="void "/>
+		<item value="void T"/>
+		<item value="tim3"/>
+		<item value="tim"/>
+		<item value="IRQ"/>
+		<item value="TIM3_IRQ"/>
+		<item value="void_Err"/>
+		<item value="void Er"/>
+		<item value="Error"/>
+	</list>
+</section>

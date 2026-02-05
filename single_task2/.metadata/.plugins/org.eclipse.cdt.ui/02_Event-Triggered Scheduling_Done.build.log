@@ -1,0 +1,10 @@
+17:03:17 **** Incremental Build of configuration Debug for project 02_Event-Triggered Scheduling_Done ****
+make -j20 all 
+arm-none-eabi-size  02_Event-Triggered\ Scheduling_Done.elf 
+   text	   data	    bss	    dec	    hex	filename
+  42396	    476	   2380	  45252	   b0c4	02_Event-Triggered Scheduling_Done.elf
+Finished building: default.size.stdout
+ 
+
+17:03:17 Build Finished. 0 errors, 0 warnings. (took 187ms)
+

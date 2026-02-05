@@ -1,0 +1,22 @@
+!SESSION 2026-01-30 23:11:36.893 -----------------------------------------------
+eclipse.buildId=Version 2.0.0
+java.version=21.0.8
+java.vendor=Eclipse Adoptium
+BootLoader constants: OS=win32, ARCH=x86_64, WS=win32, NL=en_US
+Command-line arguments:  -os win32 -ws win32 -arch x86_64
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 1 1 2026-01-30 23:12:15.753
+!MESSAGE Log4j2 initialized with config file C:\Users\DELL\STM32CubeIDE\workspace_1.16.1\Multi_Task2\04_RMS\02_Event-Triggered Scheduling_Done\01_Simple_Period\.metadata\.log4j2.xml
+
+!ENTRY com.st.stm32cube.ide.mcu.ide 1 1 2026-01-30 23:12:17.902
+!MESSAGE Started RMI Server, listening on port 41338
+
+!ENTRY com.st.stm32cube.ide.mpu.remote.serial 1 1 2026-01-30 23:12:19.781
+!MESSAGE Executed PowerShell command powershell.exe -Command "Get-CimInstance -ClassName Win32_SerialPort | Select-Object -ExpandProperty DeviceID":
+
+
+!ENTRY com.st.stm32cube.ide.mpu.remote.serial 1 1 2026-01-30 23:12:19.782
+!MESSAGE port: 
+
+!ENTRY org.eclipse.cdt.core 1 0 2026-01-30 23:13:27.703
+!MESSAGE Indexed '01_Simple_Period' (37 sources, 176 headers) in 3.12 sec: 15,796 declarations; 76,753 references; 8 unresolved inclusions; 167 syntax errors; 1,194 unresolved names (1.3%)
